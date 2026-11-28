@@ -300,6 +300,18 @@ function accountBots(a) {
   return bots.length ? bots.join(", ") : "—";
 }
 
+// Bots kept live although their backtests are negative (Micah 2026-11-28): "*" before the name, note under the table.
+const NEGATIVE_BACKTEST_BOTS = new Set([
+  "llm2_emashort_sol_1h",
+  "llm2_emashort_xrp_1h",
+  "llm2_emashort_sol_x3_1h",
+]);
+
+function winnerBotName(r) {
+  const name = r.bot || "—";
+  return NEGATIVE_BACKTEST_BOTS.has(r.bot_id) ? `*${name}` : name;
+}
+
 function renderWinners() {
   const body = $("pair-winners");
   if (!body) return;
@@ -311,7 +323,7 @@ function renderWinners() {
   body.innerHTML = rows.map((r) => `
     <tr>
       <td class="l">${r.vps_alias || r.vps || "—"}</td>
-      <td class="l">${r.bot || "—"}</td>
+      <td class="l">${winnerBotName(r)}</td>
       <td class="l">${r.pair || "—"}</td>
       <td class="l">${r.account || "—"}</td>
       <td>${r.n_trades ?? 0}</td>
