@@ -1,0 +1,52 @@
+{
+ "note": "Two rungs in one minute; the high passes the new target but the minute closes below it, so the target waits.",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1
+  }
+ },
+ "last": [
+  [
+   101,
+   109,
+   94.5,
+   107
+  ],
+  [
+   107,
+   108,
+   106,
+   107.5
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ],
+   [
+    "b",
+    95.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "target_entry_bar",
+    "exit_minute": 1,
+    "qty": 2.0,
+    "entry_price": 97.5,
+    "exit_price": 107.25,
+    "gross_pnl": 19.5
+   }
+  ]
+ }
+}

@@ -1,0 +1,60 @@
+{
+ "note": "A rung beyond the live stop is not booked when the stop triggers in that minute.",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1
+  }
+ },
+ "last": [
+  [
+   101,
+   101,
+   99.5,
+   100
+  ],
+  [
+   96,
+   96,
+   84,
+   85
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ]
+  ],
+  "1": [
+   [
+    "b",
+    85.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "stop_entry_bar",
+    "exit_minute": 1,
+    "qty": 1.0,
+    "exit_price": 83.97,
+    "gross_pnl": -16.03,
+    "fees": 0.0661835
+   }
+  ],
+  "rejected": [
+   [
+    "b",
+    "SKIP_STOP_REACHED_FIRST"
+   ]
+  ]
+ }
+}

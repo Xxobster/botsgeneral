@@ -1,0 +1,81 @@
+{
+ "note": "Last passes the rung and the old stop but Mark does not reach the stop: the rung fills and the stop moves.",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1
+  }
+ },
+ "last": [
+  [
+   101,
+   101,
+   99.5,
+   100
+  ],
+  [
+   96,
+   96,
+   84,
+   92
+  ],
+  [
+   95,
+   102,
+   94,
+   101
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ]
+  ],
+  "1": [
+   [
+    "b",
+    85.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "mark": [
+  [
+   101,
+   101,
+   99.5,
+   100
+  ],
+  [
+   96,
+   96,
+   91,
+   92
+  ],
+  [
+   95,
+   102,
+   94,
+   101
+  ]
+ ],
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "target_entry_bar",
+    "exit_minute": 2,
+    "qty": 2.0,
+    "entry_price": 92.5,
+    "exit_price": 101.75,
+    "stop_price": 83.25,
+    "gross_pnl": 18.5
+   }
+  ]
+ }
+}
