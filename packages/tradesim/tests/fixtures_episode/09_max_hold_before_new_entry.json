@@ -1,0 +1,67 @@
+{
+ "note": "Maximum hold leaves at the open of the second decision bar, before the rung of the same minute.",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1
+  }
+ },
+ "last": [
+  [
+   101,
+   101,
+   99.5,
+   100
+  ],
+  [
+   100,
+   101,
+   99,
+   100
+  ],
+  [
+   102,
+   102,
+   94,
+   95
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ]
+  ],
+  "2": [
+   [
+    "b",
+    95.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "max_hold_bars": 1,
+ "decision_bar_ms": 120000,
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "max_hold",
+    "exit_minute": 2,
+    "qty": 1.0,
+    "exit_price": 101.96,
+    "fees": 0.076078
+   }
+  ],
+  "rejected": [
+   [
+    "b",
+    "SKIP_AFTER_FIRST_EXIT"
+   ]
+  ]
+ }
+}

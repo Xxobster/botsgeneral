@@ -16,9 +16,9 @@ import re
 from dataclasses import dataclass, field
 from typing import Iterable, Mapping
 
-IDENTIFIER_RE = re.compile(r"\b(DATA|CAUS|EXEC|FUND|QTY|METR|VALD|PORT|LIVE)-(\d{3})\b")
+IDENTIFIER_RE = re.compile(r"\b(DATA|CAUS|EXEC|FUND|QTY|METR|VALD|PORT|LIVE|MULTI)-(\d{3})\b")
 
-AREAS = ("DATA", "CAUS", "EXEC", "FUND", "QTY", "METR", "VALD", "PORT", "LIVE")
+AREAS = ("DATA", "CAUS", "EXEC", "FUND", "QTY", "METR", "VALD", "PORT", "LIVE", "MULTI")
 
 
 @dataclass(frozen=True)
@@ -590,6 +590,50 @@ REGISTRY: tuple[ConformanceItem, ...] = (
         "No credentials appear in any artifact.",
         "2",
         (_LR,),
+    ),
+    # ---------------------------------------------------------------- MULTI ----------
+    # Opt-in multi-entry episodes. Mandatory for no contract: single-entry consumers are unaffected.
+    _item(
+        "MULTI-001",
+        "A cancel decided at minute m is effective from m+1; an order touched in minute m still fills.",
+        "multi-order protocol",
+        (),
+        note="order layer of the caller; not implemented by tradesim",
+    ),
+    _item(
+        "MULTI-002",
+        "Worst-case risk of the open position plus every resting entry order, at the recomputed common stop, is computed before any placement; an order that does not fit the cap is dropped, never resized.",
+        "multi-order protocol",
+        (),
+        note="tradesim.episode.risk_if_all_filled computes the risk; the caller enforces the cap.",
+    ),
+    _item(
+        "MULTI-003",
+        "After each fill the common stop and target are recomputed on the average entry and apply to the rest of that minute and later; the fill minute keeps the EXEC-022 favourable clip.",
+        "multi-order protocol",
+        (),
+        note="tradesim 1.5.0 (tradesim.episode). Bound by tests/test_episode_multi_fill.py.",
+    ),
+    _item(
+        "MULTI-004",
+        "After the first exit event of a position, partial or full, no further entry is booked and the caller is told to cancel every resting entry.",
+        "multi-order protocol",
+        (),
+        note="tradesim 1.5.0 (tradesim.episode). Bound by tests/test_episode_multi_fill.py.",
+    ),
+    _item(
+        "MULTI-005",
+        "Truncating the data at any minute m leaves every decision and booking before m unchanged.",
+        "multi-order protocol",
+        (),
+        note="Position engine bound by tests/test_episode_multi_fill.py; the order layer binds its own test.",
+    ),
+    _item(
+        "MULTI-006",
+        "A signal whose limit was touched while it was not resting is dead for the rest of its window.",
+        "multi-order protocol",
+        (),
+        note="order layer of the caller; not implemented by tradesim",
     ),
 )
 

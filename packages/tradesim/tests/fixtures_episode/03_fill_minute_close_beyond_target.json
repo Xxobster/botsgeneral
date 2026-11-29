@@ -1,0 +1,45 @@
+{
+ "note": "Same rungs; the minute closes beyond the common target, so it counts in the fill minute.",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1
+  }
+ },
+ "last": [
+  [
+   101,
+   109,
+   94.5,
+   108
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ],
+   [
+    "b",
+    95.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "target_entry_bar",
+    "exit_minute": 0,
+    "qty": 2.0,
+    "entry_price": 97.5,
+    "exit_price": 107.25
+   }
+  ]
+ }
+}
