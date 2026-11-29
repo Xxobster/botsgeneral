@@ -1,0 +1,53 @@
+{
+ "note": "No Mark in minute 1: Last low 90.05 triggers the 90 stop through the 0.1 percent buffer.",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1
+  }
+ },
+ "last": [
+  [
+   101,
+   101,
+   99.5,
+   100
+  ],
+  [
+   95,
+   95,
+   90.05,
+   91
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "mark_available": [
+  true,
+  false
+ ],
+ "buffer": 0.001,
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "stop_entry_bar",
+    "exit_minute": 1,
+    "exit_price": 90.01,
+    "gross_pnl": -9.99,
+    "meta": {
+     "mark_proxy": true,
+     "mark_proxy_minutes": 1
+    }
+   }
+  ]
+ }
+}
