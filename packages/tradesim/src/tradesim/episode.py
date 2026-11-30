@@ -21,6 +21,9 @@ Contract (one symbol, one-way, isolated margin, Mark-triggered stop):
 * Break-even moves take effect from the next *decision* bar, exactly as in the bar engine.
 * Minutes without a Mark bar trigger on Last with an adverse buffer (``mark_proxy`` on the trade).
 
+A Mark-triggered stop fills by ``stop_fill`` (MULTI-007, 1.5.1): ``extreme`` (default, EXEC-023), ``level`` or
+``level_or_close``; see ``exits.ExitPolicy.mark_stop_fill``. Liquidation is unaffected.
+
 Not modelled, and to be labelled by the caller: queue position, partial entry fills, Post-Only
 rejection and limit trade-through (decided upstream), trailing stops.
 """
@@ -69,6 +72,7 @@ EXIT_PLAN_FALLBACK = "single_fallback"
 
 REJECT_AFTER_EXIT = "SKIP_AFTER_FIRST_EXIT"
 REJECT_STOPPED_FIRST = "SKIP_STOP_REACHED_FIRST"
+STOP_FILL_RULES = ("extreme", "level", "level_or_close")
 
 
 @dataclass(frozen=True)
@@ -184,7 +188,11 @@ class EpisodeSimulator:
         funding_ts_ms: np.ndarray | None = None,
         funding_rate: np.ndarray | None = None,
         run_id: str = "",
+        stop_fill: str = "extreme",
     ) -> None:
+        if stop_fill not in STOP_FILL_RULES:
+            raise ValueError(f"unknown stop fill rule {stop_fill!r}; choose one of {STOP_FILL_RULES}")
+        self.stop_fill = stop_fill
         if bars.timeframe_ms != MINUTE_MS or mark_bars.timeframe_ms != MINUTE_MS:
             raise DataValidationError("episode replay runs on 1-minute Last and Mark bars")
         if len(bars) == 0 or np.any(np.diff(bars.ts_ms) != MINUTE_MS) or np.any(bars.ts_ms % MINUTE_MS):
@@ -220,7 +228,7 @@ class EpisodeSimulator:
         self._rt = self._engine.runtimes[instrument.symbol]
         self.spec = instrument
         self.decision_bar_ms = int(decision_bar_ms)
-        self._policy = replace(self._engine.policy, tick_size=instrument.tick_size)
+        self._policy = replace(self._engine.policy, tick_size=instrument.tick_size, mark_stop_fill=stop_fill)
         self._last_ts: int | None = None
         self._open_exit_ts: int | None = None
         self._fill_ids: set[str] = set()

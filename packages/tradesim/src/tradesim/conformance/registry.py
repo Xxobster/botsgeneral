@@ -635,6 +635,13 @@ REGISTRY: tuple[ConformanceItem, ...] = (
         (),
         note="order layer of the caller; not implemented by tradesim",
     ),
+    _item(
+        "MULTI-007",
+        "Opt-in episode stop fill: a Mark-triggered stop-market fills at the stop, or at the observed Last open already beyond it, clipped into the minute's Last range, then slipped adversely; the second option takes the worse of that and the minute's Last close. The default stays EXEC-023.",
+        "multi-order protocol, amendment 001c",
+        (),
+        note="tradesim 1.5.1 (tradesim.episode, stop_fill). Bound by tests/test_episode_stop_fill.py.",
+    ),
 )
 
 
