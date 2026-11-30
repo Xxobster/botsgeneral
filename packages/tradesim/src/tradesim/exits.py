@@ -92,6 +92,11 @@ class ExitPolicy:
     tick_size: float = 0.0
     stop_trigger: str = "last"
     liquidation_trigger: str = "last"
+    # Opt-in (1.5.1, MULTI-007): price of a Mark-triggered stop-market inside the minute.
+    #   "extreme"        adverse Last extreme of an interior trigger (EXEC-023, the standard path)
+    #   "level"          the stop, or the observed Last open already beyond it, clipped into the Last range
+    #   "level_or_close" the worse of the "level" fill and the Last close of the trigger minute
+    mark_stop_fill: str = "extreme"
 
 
 @dataclass
@@ -283,7 +288,13 @@ def _resolve_mark_last(
     if chosen:
         price, reason, trigger, at_boundary = chosen
         market = reason == REASON_LIQUIDATION or policy.stop_is_stop_market
-        if trigger == "mark" and market:
+        at_level = (policy.mark_stop_fill != "extreme" and trigger == "mark" and market
+                    and reason != REASON_LIQUIDATION)
+        if at_level:
+            gap = open_is_observed and _adverse_reached_at(last.open, price, sign)
+            price = min(max(last.open if gap else price, last.low), last.high)
+            res.ambiguous |= not at_boundary
+        elif trigger == "mark" and market:
             # The open is simultaneous across feeds. An interior Mark trigger gives no
             # synchronized Last quote, so take the adverse bound of the Last sub-bar.
             price = last.open if at_boundary else (last.low if sign > 0 else last.high)
@@ -292,6 +303,9 @@ def _resolve_mark_last(
             price = last.open
         slip = policy.market_exit_slippage if market else 0.0
         fill = _fill_price(price, sign, slip, policy.tick_size)
+        if at_level and policy.mark_stop_fill == "level_or_close":
+            close = _fill_price(last.close, sign, 0.0, policy.tick_size)
+            fill = min(fill, close) if sign > 0 else max(fill, close)
         res.events.append(ExitEvent(reason, fill, last.ts_ms, 1.0, gapped=at_boundary))
         res.terminal = True
         return res
