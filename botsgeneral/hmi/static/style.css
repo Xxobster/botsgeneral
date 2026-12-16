@@ -124,3 +124,6 @@ th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background
 
 /* 2026-10-09: account card with a bot that is not running */
 .card.bot-down { border: 2px solid var(--down) !important; box-shadow: 0 0 8px var(--down); }
+
+a.strat-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+a.strat-link:hover { color: var(--accent, #f0b429); }
