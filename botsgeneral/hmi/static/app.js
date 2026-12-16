@@ -75,6 +75,33 @@ function barClass(pct) {
 let FLEET = null;
 let selected = null;
 
+// Deep links: #acct=Xxobster5&pair=SOLUSDT opens that account view with the pair selected.
+function esc(x) {
+  return String(x ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function stratHref(account, pair) {
+  const p = new URLSearchParams();
+  p.set("acct", account || "");
+  if (pair && pair !== "—") p.set("pair", pair);
+  return "#" + p.toString();
+}
+function stratLink(account, pair, label) {
+  if (!account || account === "—") return esc(label);
+  return `<a class="strat-link" href="${esc(stratHref(account, pair))}">${esc(label)}</a>`;
+}
+function parseHash() {
+  const p = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const acct = p.get("acct");
+  return acct ? { acct, pair: p.get("pair") || "ALL" } : null;
+}
+function applyHash() {
+  const h = parseHash();
+  if (!h || !FLEET) return;
+  openDetail(h.acct, h.pair);
+  const d = $("detail-body");
+  if (d && d.scrollIntoView) d.scrollIntoView({ block: "start" });
+}
+
 function renderHosts(hosts) {
   const el = $("hosts");
   const hidden = new Set(["sm", "ln3"]);
@@ -311,8 +338,8 @@ function renderWinners() {
   body.innerHTML = rows.map((r) => `
     <tr>
       <td class="l">${r.vps_alias || r.vps || "—"}</td>
-      <td class="l">${r.bot || "—"}</td>
-      <td class="l">${r.pair || "—"}</td>
+      <td class="l">${stratLink(r.account, r.pair, r.bot || "—")}</td>
+      <td class="l">${stratLink(r.account, r.pair, r.pair || "—")}</td>
       <td class="l">${r.account || "—"}</td>
       <td>${r.n_trades ?? 0}</td>
       <td>${fmtNum(r.days_active, 1)}</td>
@@ -361,8 +388,8 @@ function renderActiveTrades() {
   body.innerHTML = rows.map((r) => `
     <tr>
       <td class="l">${r.account}</td>
-      <td class="l">${r.bot}</td>
-      <td class="l">${r.symbol}</td>
+      <td class="l">${stratLink(r.account, r.symbol, r.bot)}</td>
+      <td class="l">${stratLink(r.account, r.symbol, r.symbol)}</td>
       <td class="l">${r.side}</td>
       <td>${r.size}</td>
       <td>${r.entry}</td>
@@ -405,8 +432,8 @@ function renderRecentTrades() {
     <tr>
       <td class="l">${when(t.ms)}</td>
       <td class="l">${t.account}</td>
-      <td class="l">${t.bot}</td>
-      <td class="l">${t.symbol}</td>
+      <td class="l">${stratLink(t.account, t.symbol, t.bot)}</td>
+      <td class="l">${stratLink(t.account, t.symbol, t.symbol)}</td>
       <td class="l">${t.side}</td>
       <td>${t.qty}</td>
       <td>${t.entry}</td>
@@ -417,7 +444,7 @@ function renderRecentTrades() {
     </tr>`).join("");
 }
 
-function openDetail(name) {
+function openDetail(name, pairSel) {
   const a = (FLEET.accounts || []).find((x) => x.account === name);
   if (!a) return;
   selected = name;
@@ -509,7 +536,11 @@ function openDetail(name) {
     if (pair !== "ALL") pts = ((a.equity_curve_by_symbol || {})[pair] || {}).points || [];
     drawCurve($("eq-chart"), pts);
   };
-  $("pair-filter").addEventListener("change", apply);
+  if (pairSel && pairs.includes(pairSel)) $("pair-filter").value = pairSel;
+  $("pair-filter").addEventListener("change", () => {
+    apply();
+    history.replaceState(null, "", stratHref(a.account, $("pair-filter").value === "ALL" ? "" : $("pair-filter").value));
+  });
   apply();
 }
 
@@ -528,7 +559,12 @@ async function refresh() {
     renderCards();
     const err = (FLEET.errors || []).filter((e) => e.error);
     $("status").textContent = `Updated ${when(FLEET.generated_ms)} · ${err.length ? err.map((e) => e.agent + ": " + e.error).join(" | ") : "all hosts answered"}`;
-    if (selected && $("detail").classList.contains("is-open")) openDetail(selected);
+    if (selected && $("detail").classList.contains("is-open")) {
+      const cur = $("pair-filter") ? $("pair-filter").value : "ALL";
+      openDetail(selected, cur);
+    } else if (!selected) {
+      applyHash();
+    }
   } catch (e) {
     $("status").textContent = "Refresh failed: " + e.message;
   } finally {
@@ -540,7 +576,10 @@ function setDetailOpen(open) {
   const el = $("detail");
   el.hidden = !open;
   el.classList.toggle("is-open", open);
-  if (!open) selected = null;
+  if (!open) {
+    selected = null;
+    if (location.hash) history.replaceState(null, "", location.pathname + location.search);
+  }
 }
 
 $("btn-refresh").addEventListener("click", refresh);
@@ -549,4 +588,5 @@ $("detail").addEventListener("click", (ev) => {
   if (ev.target.id === "detail") setDetailOpen(false);
 });
 $("filter-acct").addEventListener("input", () => { if (FLEET) renderCards(); });
+window.addEventListener("hashchange", applyHash);
 refresh();
