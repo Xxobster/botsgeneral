@@ -324,6 +324,37 @@ bots:
       Account Xxobster3 on live-network-1. Not yet launched.
     local_path: D:/projects/LLM2/artifacts/live_packs/sol_1h_power_ema_stack_short_xxobster3
 
+  llm2_rs1_bnb_4h:
+    family: llm2
+    title: "BNB 4-hour random-search genome rs1_r0027_g38 - NOT VALIDATED live test"
+    timeframe: 4h
+    symbols: [BNBUSDT]
+    signal_venue: binance
+    readiness: "RESEARCH_ONLY - not validated (live test, decision D-080)"
+    summary: >
+      rs1 random-search genome rs1_r0027_g38, Post-Only entry, cancel if unfilled, stop-market and
+      take-profit on Bybit, 8-bar max hold, leverage 13x. Fixed risk 1% of equity at the stop (no
+      confidence band: the confluence score failed its pre-registered test). NOT validated
+      (Deflated Sharpe 0.03, Reality Check p 0.72): a small live test chosen by the owner.
+      Account Xxobster7 on ln1 since 2026-12-05 10:18 UTC. Stop the arm at -10 R, review at 30
+      trades, stop if profit factor is below 1.
+    local_path: D:/projects/LLM2/artifacts/live_packs/rs1_bnb_4h_g38
+
+  llm2_rs1_doge_1h:
+    family: llm2
+    title: "DOGE 1-hour random-search genome rs1_r0039_g03 - NOT VALIDATED live test"
+    timeframe: 1h
+    symbols: [DOGEUSDT]
+    signal_venue: binance
+    readiness: "RESEARCH_ONLY - not validated (live test, decision D-080)"
+    summary: >
+      rs1 random-search genome rs1_r0039_g03, Post-Only entry, cancel if unfilled, stop-market and
+      take-profit on Bybit, 64-bar max hold, leverage 13x. Fixed risk 1% of equity at the
+      stop (no confidence band). NOT validated (Deflated Sharpe 0.03, Reality Check p 0.72): a
+      small live test chosen by the owner. Account Xxobster7 on ln1 since 2026-12-05 10:18 UTC.
+      Stop the arm at -10 R, review at 30 trades, stop if profit factor is below 1.
+    local_path: D:/projects/LLM2/artifacts/live_packs/rs1_doge_1h_g03
+
   llm2_hilbert_sol_1h:
     family: llm2
     title: Solana 1-hour Hilbert amplitude fade
@@ -389,12 +420,13 @@ bots:
 
   tsm_chandelier:
     family: tsm_chandelier
-    title: Chandelier 1-hour BTC / ETH / SOL
+    title: Chandelier 1-hour BTC / ETH / SOL (STOPPED)
     timeframe: 1h
     symbols: [BTCUSDT, ETHUSDT, SOLUSDT]
     summary: >
-      systemd tsm-chandelier@SYMBOL on live-network-1, Xxobster6. Go-live for
-      PnL accounting 2026-08-10.
+      STOPPED 2026-11-18 (SOL stopped 2026-11-10). Was tsm-chandelier@SYMBOL on
+      live-network-1, Xxobster6. 68 trades, net -12.74 USDT over 100 days; judged
+      not winning on crypto. Kept as an idea for Forex. Not an active bot.
 
   tsm_vpa:
     family: tsm_vpa

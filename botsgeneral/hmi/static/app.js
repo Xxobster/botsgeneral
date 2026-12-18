@@ -55,6 +55,13 @@ function posDir(side) {
   return side || "—";
 }
 
+function riskCell(pct, band) {
+  const v = fmtPctVal(pct);
+  if (!band) return v;
+  const label = band === "1-1" ? "1 % fixe" : `bande ${band} %`;
+  return `${v} <small title="bande de risque du bot">(${label})</small>`;
+}
+
 function riskPctOf(row) {
   if (row.display_risk_pct != null) return row.display_risk_pct;
   if (row.actual_risk_pct != null) return row.actual_risk_pct;
@@ -327,6 +334,18 @@ function accountBots(a) {
   return bots.length ? bots.join(", ") : "—";
 }
 
+// Bots kept live although their backtests are negative (Micah 2026-11-28): "*" before the name, note under the table.
+const NEGATIVE_BACKTEST_BOTS = new Set([
+  "llm2_emashort_sol_1h",
+  "llm2_emashort_xrp_1h",
+  "llm2_emashort_sol_x3_1h",
+]);
+
+function winnerBotName(r) {
+  const name = r.bot || "—";
+  return NEGATIVE_BACKTEST_BOTS.has(r.bot_id) ? `*${name}` : name;
+}
+
 function renderWinners() {
   const body = $("pair-winners");
   if (!body) return;
@@ -338,7 +357,7 @@ function renderWinners() {
   body.innerHTML = rows.map((r) => `
     <tr>
       <td class="l">${r.vps_alias || r.vps || "—"}</td>
-      <td class="l">${stratLink(r.account, r.pair, r.bot || "—")}</td>
+      <td class="l">${stratLink(r.account, r.pair, winnerBotName(r))}</td>
       <td class="l">${stratLink(r.account, r.pair, r.pair || "—")}</td>
       <td class="l">${r.account || "—"}</td>
       <td>${r.n_trades ?? 0}</td>
@@ -373,6 +392,7 @@ function renderActiveTrades() {
         lev: p.leverage,
         confidence_pct: p.confidence_pct,
         display_risk_pct: riskPctOf(p),
+        risk_band_pct: p.risk_band_pct,
         nearer: p.closer_exit
           ? `${p.closer_exit} ${fmtNum(p.closer_pct, 2)}%`
           : "—",
@@ -396,7 +416,7 @@ function renderActiveTrades() {
       <td>${r.mark}</td>
       <td class="${signedClass(r.upl)}">${fmtNum(r.upl, 4)}</td>
       <td>${fmtPctVal(r.confidence_pct)}</td>
-      <td>${fmtPctVal(r.display_risk_pct)}</td>
+      <td>${riskCell(r.display_risk_pct, r.risk_band_pct)}</td>
       <td>${r.lev ?? "—"}</td>
       <td class="l">${r.nearer}</td>
     </tr>`).join("");
@@ -418,6 +438,7 @@ function renderRecentTrades() {
         pnl: t.pnl,
         confidence_pct: t.confidence_pct,
         display_risk_pct: riskPctOf(t),
+        risk_band_pct: t.risk_band_pct,
       });
     });
   });
@@ -440,7 +461,7 @@ function renderRecentTrades() {
       <td>${t.exit}</td>
       <td class="${signedClass(t.pnl)}">${fmtNum(t.pnl, 4)}</td>
       <td>${fmtPctVal(t.confidence_pct)}</td>
-      <td>${fmtPctVal(t.display_risk_pct)}</td>
+      <td>${riskCell(t.display_risk_pct, t.risk_band_pct)}</td>
     </tr>`).join("");
 }
 
