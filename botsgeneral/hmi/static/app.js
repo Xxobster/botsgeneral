@@ -109,6 +109,31 @@ function applyHash() {
   if (d && d.scrollIntoView) d.scrollIntoView({ block: "start" });
 }
 
+// "*" before every bot whose full-history backtest is negative (PF < 1, maker costs, live order rule).
+// Micah 2026-11-28 (EMA short) and 2026-12-21 (all bots). Source: LLM2 docs/reports/live/HMI_STARS_2026-12-21.md.
+const NEGATIVE_BACKTEST_BOTS = new Set([
+  "llm2_autonomy_013_sol",
+  "llm2_autonomy_376_sol",
+  "llm2_ema_ada_1h",
+  "llm2_ema_avax_1h",
+  "llm2_ema_bnb_1h",
+  "llm2_ema_btc_1h",
+  "llm2_ema_doge_1h",
+  "llm2_ema_dot_1h",
+  "llm2_ema_eth_1h",
+  "llm2_ema_link_1h",
+  "llm2_ema_xlm_1h",
+  "llm2_ema_xrp_1h",
+  "llm2_emashort_sol_1h",
+  "llm2_emashort_sol_x3_1h",
+  "llm2_emashort_xrp_1h",
+]);
+
+// Accepts one bot id or a ", "-joined list of ids.
+function starBots(names) {
+  return String(names ?? "—").split(", ").map((n) => (NEGATIVE_BACKTEST_BOTS.has(n) ? `*${n}` : n)).join(", ");
+}
+
 function renderHosts(hosts) {
   const el = $("hosts");
   const hidden = new Set(["sm", "ln3"]);
@@ -134,7 +159,7 @@ function renderHosts(hosts) {
     const up = bots.filter((b) => b.running).length;
     const down = bots.length - up;
     const botsLine = bots.length
-      ? bots.map((b) => `<span class="${b.running ? "up" : "dn"}">${b.label || b.bot}</span>`).join(" · ")
+      ? bots.map((b) => `<span class="${b.running ? "up" : "dn"}">${NEGATIVE_BACKTEST_BOTS.has(b.bot) ? "*" : ""}${b.label || b.bot}</span>`).join(" · ")
       : (h.ok ? "no trading units on this host" : (h.error || "unreachable"));
     return `<article class="host ${h.ok ? "" : "down"}">
       <h3><span>${h.alias || h.vps || "host"}</span><span class="${h.ok ? "up" : "dn"}">${h.ok ? "UP" : "DOWN"}</span></h3>
@@ -182,7 +207,7 @@ function cardHtml(a) {
   const downTag = downBots.length ? `<span class="dn"> · ${downBots.length} bot${downBots.length > 1 ? "s" : ""} NOT RUNNING: ${downBots.join(", ")}</span>` : "";
   return `<button type="button" class="card${downCls}" data-acct="${a.account}">
     <div class="name">${a.account}${downTag}</div>
-    <div class="meta">${aliases} · ${bots}<br/>pairs ${coins} · since ${a.since || "—"} · ${fmtNum(a.days_active, 1)} days active</div>
+    <div class="meta">${aliases} · ${starBots(bots)}<br/>pairs ${coins} · since ${a.since || "—"} · ${fmtNum(a.days_active, 1)} days active</div>
     <div class="metrics">
       <div><span>Equity</span><br/><b>${fmtNum(a.total_equity, 2)}</b></div>
       <div><span>Open positions</span><br/><b>${nOpen}</b></div>
@@ -334,18 +359,6 @@ function accountBots(a) {
   return bots.length ? bots.join(", ") : "—";
 }
 
-// Bots kept live although their backtests are negative (Micah 2026-11-28): "*" before the name, note under the table.
-const NEGATIVE_BACKTEST_BOTS = new Set([
-  "llm2_emashort_sol_1h",
-  "llm2_emashort_xrp_1h",
-  "llm2_emashort_sol_x3_1h",
-]);
-
-function winnerBotName(r) {
-  const name = r.bot || "—";
-  return NEGATIVE_BACKTEST_BOTS.has(r.bot_id) ? `*${name}` : name;
-}
-
 function renderWinners() {
   const body = $("pair-winners");
   if (!body) return;
@@ -357,7 +370,7 @@ function renderWinners() {
   body.innerHTML = rows.map((r) => `
     <tr>
       <td class="l">${r.vps_alias || r.vps || "—"}</td>
-      <td class="l">${stratLink(r.account, r.pair, winnerBotName(r))}</td>
+      <td class="l">${stratLink(r.account, r.pair, `${NEGATIVE_BACKTEST_BOTS.has(r.bot_id) ? "*" : ""}${r.bot || "—"}`)}</td>
       <td class="l">${stratLink(r.account, r.pair, r.pair || "—")}</td>
       <td class="l">${r.account || "—"}</td>
       <td>${r.n_trades ?? 0}</td>
@@ -408,7 +421,7 @@ function renderActiveTrades() {
   body.innerHTML = rows.map((r) => `
     <tr>
       <td class="l">${r.account}</td>
-      <td class="l">${stratLink(r.account, r.symbol, r.bot)}</td>
+      <td class="l">${stratLink(r.account, r.symbol, starBots(r.bot))}</td>
       <td class="l">${stratLink(r.account, r.symbol, r.symbol)}</td>
       <td class="l">${r.side}</td>
       <td>${r.size}</td>
@@ -453,7 +466,7 @@ function renderRecentTrades() {
     <tr>
       <td class="l">${when(t.ms)}</td>
       <td class="l">${t.account}</td>
-      <td class="l">${stratLink(t.account, t.symbol, t.bot)}</td>
+      <td class="l">${stratLink(t.account, t.symbol, starBots(t.bot))}</td>
       <td class="l">${stratLink(t.account, t.symbol, t.symbol)}</td>
       <td class="l">${t.side}</td>
       <td>${t.qty}</td>
@@ -473,7 +486,7 @@ function openDetail(name, pairSel) {
   const m = a.closed_all || {};
   const strategies = (a.strategies || []).map((s) => `
     <div class="strat">
-      <b>${s.title || s.bot}</b>
+      <b>${NEGATIVE_BACKTEST_BOTS.has(s.bot) ? "*" : ""}${s.title || s.bot}</b>
       <div class="meta">${s.family_title || ""} · ${s.timeframe || ""} · readiness ${s.readiness || ""}</div>
       <p>${s.summary || s.notes || ""}</p>
       ${(s.rules || []).length ? `<ul>${s.rules.map((r) => `<li>${r}</li>`).join("")}</ul>` : ""}
@@ -490,7 +503,7 @@ function openDetail(name, pairSel) {
   const pairs = ["ALL", ...new Set([...(a.live_symbols || []), ...((a.trades || []).map((t) => t.symbol))])];
   $("detail-body").innerHTML = `
     <h2>${a.account}</h2>
-    <p class="meta">${(a.alias_list || []).join(", ")} · bots ${(a.bots || []).join(", ")} ·
+    <p class="meta">${(a.alias_list || []).join(", ")} · bots ${starBots(accountBots(a))} ·
       started ${a.since} · ${fmtNum(a.days_active, 1)} days active ·
       equity ${fmtNum(a.total_equity, 2)} · wallet ${fmtNum(a.total_wallet_balance, 2)}</p>
     <p><b class="${signedClass(m.realized_pnl)}">${metricLine(m)}</b>
@@ -500,6 +513,7 @@ function openDetail(name, pairSel) {
       · RF <span class="${gateClass(m.recovery_factor, 1)}">${fmtNum(m.recovery_factor, 2)}</span></p>
     <h3>Strategy</h3>
     ${strategies}
+    ${(a.bots || []).some((b) => NEGATIVE_BACKTEST_BOTS.has(b)) ? `<p class="section-note">* backtests négatifs</p>` : ""}
     <h3>Profit and Loss (PnL) curve</h3>
     <div class="row-tools">
       <label>Pair <select id="pair-filter">${pairs.map((p) => `<option>${p}</option>`).join("")}</select></label>
