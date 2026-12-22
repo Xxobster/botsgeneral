@@ -324,6 +324,20 @@ bots:
       Account Xxobster3 on live-network-1. Not yet launched.
     local_path: D:/projects/LLM2/artifacts/live_packs/sol_1h_power_ema_stack_short_xxobster3
 
+  llm2_listing_fade_live:
+    family: llm2
+    title: "Listing fade on Upbit announcements - NOT VALIDATED live trial"
+    timeframe: 1m
+    symbols: []
+    signal_venue: binance
+    readiness: "RESEARCH_ONLY - not validated (live trial)"
+    summary: >
+      24 hours after an Upbit spot listing announcement, short the coin perpetual and buy the same
+      amount of BTC spot, hold 7 days, stop at 30 percent. Exchange minimum size, at most 8 pairs,
+      no new entry after 25 USDT of realised loss. Chosen in sample among 324 variants.
+      Account Xxobster8 on ln1. The BTC spot leg does not appear in closed PnL.
+    local_path: D:/projects/LLM2/artifacts/live_packs/listing_fade_a2d_live
+
   llm2_rs1_bnb_4h:
     family: llm2
     title: "BNB 4-hour random-search genome rs1_r0027_g38 - NOT VALIDATED live test"
