@@ -1,0 +1,86 @@
+{
+ "note": "MULTI-004: after the first take-profit leg no rung is accepted.",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1,
+   "tp_legs": [
+    [
+     "tp_scale",
+     0.5,
+     0.05
+    ],
+    [
+     "tp_runner",
+     0.5,
+     0.1
+    ]
+   ],
+   "break_even_offset": 0.0004
+  }
+ },
+ "last": [
+  [
+   101,
+   101,
+   99.5,
+   100
+  ],
+  [
+   100,
+   106,
+   100,
+   104
+  ],
+  [
+   104,
+   104,
+   98,
+   99
+  ],
+  [
+   105,
+   111,
+   104,
+   110
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ]
+  ],
+  "2": [
+   [
+    "b",
+    99.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "target_entry_bar",
+    "exit_minute": 3,
+    "qty": 1.0,
+    "entry_price": 100.0,
+    "exit_price": 107.5,
+    "gross_pnl": 7.5,
+    "fees": 0.0415
+   }
+  ],
+  "rejected": [
+   [
+    "b",
+    "SKIP_AFTER_FIRST_EXIT"
+   ]
+  ]
+ }
+}

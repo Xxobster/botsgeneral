@@ -1,0 +1,74 @@
+{
+ "note": "Two fills, bracket on the average 97.5; funding of the settlement minute is charged on the quantity held after the fills (2 x mark 96 x 0.001).",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1
+  }
+ },
+ "last": [
+  [
+   101,
+   101,
+   99.5,
+   100
+  ],
+  [
+   96,
+   96,
+   94,
+   95
+  ],
+  [
+   100,
+   108,
+   99,
+   107
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ]
+  ],
+  "1": [
+   [
+    "b",
+    95.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "funding": [
+  [
+   1,
+   0.001
+  ]
+ ],
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "target_entry_bar",
+    "exit_minute": 2,
+    "qty": 2.0,
+    "entry_price": 97.5,
+    "exit_price": 107.25,
+    "stop_price": 87.75,
+    "target_price": 107.25,
+    "gross_pnl": 19.5,
+    "fees": 0.0819,
+    "funding": -0.192,
+    "meta": {
+     "position_risk": 19.5,
+     "exit_plan": "single"
+    }
+   }
+  ]
+ }
+}

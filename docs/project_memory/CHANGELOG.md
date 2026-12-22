@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-29 — tradesim 1.5.0: multi-entry position (MULTI-001..006), LLM2 multiorder_opt_001 job J2
+
+- New opt-in module `tradesim.episode` (never used by `simulate` / `run_backtest`): one position built from
+  several passive fills, common bracket recomputed on the average entry, 1-minute steps, same ledger and
+  `resolve_bar` as the bar engine, EXEC-022 clip in every fill minute, no entry after the first exit,
+  Mark stop with an explicit Last fallback buffer, worst-case risk helper for a per-pair cap.
+- `engine.py` and `exits.py` unchanged. A single fill gives the bar engine's trade (900 random cases).
+  12 hand-computed golden fixtures in `tests/fixtures_episode/` (outside the conformance fixture pack,
+  so the pack hash does not move).
+- Registry: area MULTI added, mandatory for no contract. MULTI-001 and MULTI-006 belong to the caller's
+  order layer and are not bound here. Conformance 67/67.
+- NOT modelled (caller must label): queue position, partial entry fills, Post-Only rejection and
+  trade-through, trailing stops.
+
 ## 2026-11-15 — tradesim 1.4.0: opt-in working-order replay (EXEC-024, EXEC-025)
 
 - New, never used by `simulate` / `run_backtest`: `tradesim.working_orders`, `tradesim.working_replay`,

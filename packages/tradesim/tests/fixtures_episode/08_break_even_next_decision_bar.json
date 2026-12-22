@@ -1,0 +1,67 @@
+{
+ "note": "Break-even armed by the first leg moves the stop from the next decision bar (here 2 minutes).",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1,
+   "tp_legs": [
+    [
+     "tp_scale",
+     0.5,
+     0.05
+    ],
+    [
+     "tp_runner",
+     0.5,
+     0.1
+    ]
+   ],
+   "break_even_offset": 0.0004
+  }
+ },
+ "last": [
+  [
+   101,
+   101,
+   99.5,
+   100
+  ],
+  [
+   100,
+   106,
+   100,
+   104
+  ],
+  [
+   101,
+   101,
+   100,
+   100.5
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "decision_bar_ms": 120000,
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "break_even_stop",
+    "exit_minute": 2,
+    "exit_price": 102.48,
+    "gross_pnl": 2.48,
+    "meta": {
+     "exit_plan": "legs"
+    }
+   }
+  ]
+ }
+}

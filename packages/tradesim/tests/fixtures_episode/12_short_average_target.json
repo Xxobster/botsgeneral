@@ -1,0 +1,61 @@
+{
+ "note": "Short mirror: average 102.5, stop 112.75, target 92.25.",
+ "side": -1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1
+  }
+ },
+ "last": [
+  [
+   99,
+   100.5,
+   99,
+   100
+  ],
+  [
+   103,
+   106,
+   103,
+   105
+  ],
+  [
+   100,
+   101,
+   92,
+   93
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ]
+  ],
+  "1": [
+   [
+    "b",
+    105.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "target_entry_bar",
+    "exit_minute": 2,
+    "qty": 2.0,
+    "entry_price": 102.5,
+    "exit_price": 92.25,
+    "stop_price": 112.75,
+    "gross_pnl": 20.5
+   }
+  ]
+ }
+}

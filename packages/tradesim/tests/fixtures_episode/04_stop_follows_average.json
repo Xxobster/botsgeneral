@@ -1,0 +1,65 @@
+{
+ "note": "The first stop 90 no longer applies after the add; the common stop 87.75 fills at the adverse Last bound 87 less slippage.",
+ "side": 1,
+ "brackets": {
+  "a": {
+   "stop_offset": 0.1,
+   "target_offset": 0.1
+  }
+ },
+ "last": [
+  [
+   101,
+   101,
+   99.5,
+   100
+  ],
+  [
+   96,
+   96,
+   89,
+   90.5
+  ],
+  [
+   89,
+   89.5,
+   87,
+   88
+  ]
+ ],
+ "fills": {
+  "0": [
+   [
+    "a",
+    100.0,
+    1.0,
+    "a"
+   ]
+  ],
+  "1": [
+   [
+    "b",
+    95.0,
+    1.0,
+    "a"
+   ]
+  ]
+ },
+ "expect": {
+  "trades": [
+   {
+    "exit_reason": "stop_entry_bar",
+    "exit_minute": 2,
+    "qty": 2.0,
+    "entry_price": 97.5,
+    "stop_price": 87.75,
+    "exit_price": 86.96,
+    "gross_pnl": -21.08,
+    "fees": 0.134656,
+    "meta": {
+     "position_risk": 19.5
+    }
+   }
+  ]
+ }
+}
