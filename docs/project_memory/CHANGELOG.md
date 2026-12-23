@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23 — tradesim 1.6.0 and leakage 1.1.0: audit fixes
+
+- `SimConfig.engine_rules` ("1.6" by default; "1.5" or `TRADESIM_ENGINE_RULES=1.5` reproduces 1.5.1 trade for trade).
+  Ten defects, measured effect and what was not checked: `docs/TRADESIM_1_6_0_AUDIT_FIXES.md`.
+- `leakage`: prefix invariance also cuts on the bars where a sparse column has an event; text and withheld values compared.
+
 ## 2026-11-29 — tradesim 1.5.0: multi-entry position (MULTI-001..006), LLM2 multiorder_opt_001 job J2
 
 - New opt-in module `tradesim.episode` (never used by `simulate` / `run_backtest`): one position built from
