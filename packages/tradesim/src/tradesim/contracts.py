@@ -12,6 +12,7 @@ timestamp. Prices and quantities are floats in the instrument's own units.
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import Any, Mapping, Sequence
@@ -198,6 +199,9 @@ class SkipReason(str, Enum):
     NON_DEPLOYABLE_ORDER_GRANULARITY = "NON_DEPLOYABLE_ORDER_GRANULARITY"
     LIMIT_NOT_FILLED = "SKIP_LIMIT_NOT_FILLED"
     LIMIT_WOULD_CROSS = "SKIP_LIMIT_WOULD_CROSS"
+    # 1.6 rules only.
+    INVALID_TARGET_GEOMETRY = "SKIP_INVALID_TARGET_GEOMETRY"
+    TOUCH_INCOMPLETE = "SKIP_TOUCH_INCOMPLETE"
 
 
 # Exit reason vocabulary. Entry-bar exits carry the ``_entry_bar`` suffix so their
@@ -473,6 +477,14 @@ class TrailConfig:
 # --------------------------------------------------------------------------------------
 
 
+ENGINE_RULES = ("1.5", "1.6")
+ENGINE_RULES_ENV = "TRADESIM_ENGINE_RULES"
+
+
+def default_engine_rules() -> str:
+    return os.environ.get(ENGINE_RULES_ENV, "").strip() or ENGINE_RULES[-1]
+
+
 @dataclass(frozen=True)
 class SimConfig:
     """Everything about how the simulation runs that is not instrument or cost."""
@@ -520,6 +532,14 @@ class SimConfig:
     # Last is the legacy stop source. Mark requires an aligned independent path
     # and a market exit. Take-profit and entry fills still use Last.
     stop_trigger: str = "last"
+    # Which version of the corrected behaviours to run. "1.6" = the audit fixes of 2026-12-23
+    # (docs/TRADESIM_1_6_0_AUDIT_FIXES.md). "1.5" reproduces tradesim 1.5.1 trade for trade, for jobs that were
+    # registered before; the environment variable TRADESIM_ENGINE_RULES=1.5 selects it without code.
+    engine_rules: str = field(default_factory=default_engine_rules)
+
+    def __post_init__(self) -> None:
+        if self.engine_rules not in ENGINE_RULES:
+            raise ValueError(f"engine_rules must be one of {ENGINE_RULES}, got {self.engine_rules!r}")
 
 
 # --------------------------------------------------------------------------------------

@@ -40,6 +40,7 @@ from .contracts import (
     REASON_END_OF_DATA,
     REASON_MAX_HOLD,
     REASON_STOP,
+    REASON_TARGET,
     Bar,
     BarSeries,
     BreakEvenConfig,
@@ -62,6 +63,7 @@ from .contracts import (
 from .engine import DataValidationError, SymbolStream, _Engine, _Position, _ROLE_FOR_REASON
 from .exits import ProtectiveLevels, resolve_bar
 from .fees import price_fill
+from .funding import holding_window_end
 from .margin import MarginError, build_margin_state, stop_is_inside_liquidation
 from .sizing import split_legs
 
@@ -228,6 +230,7 @@ class EpisodeSimulator:
         self._rt = self._engine.runtimes[instrument.symbol]
         self.spec = instrument
         self.decision_bar_ms = int(decision_bar_ms)
+        self._rules_1_6 = sim.engine_rules != "1.5"
         self._policy = replace(self._engine.policy, tick_size=instrument.tick_size, mark_stop_fill=stop_fill)
         self._last_ts: int | None = None
         self._open_exit_ts: int | None = None
@@ -319,10 +322,15 @@ class EpisodeSimulator:
             pos, closed_in_call, self._open_exit_ts = None, True, int(ts_ms)
 
         # 2. anything the open has already crossed precedes the entries of this minute
-        if pos is not None and fills:
-            self._flag_proxy(pos, i)
+        if pos is not None and (fills or self._rules_1_6):
+            if fills:
+                self._flag_proxy(pos, i)
             point, mark_point = last.as_point(last.open), mark.as_point(mark.open)
             resolution = resolve_bar(pos.levels, point, policy=self._policy, mark_bar=mark_point)
+            if (self._rules_1_6 and resolution.terminal and resolution.events[-1].reason != REASON_TARGET
+                    and self.stop_fill != "extreme"):
+                # The stop's price needs the whole minute, touched rung or not.
+                resolution = resolve_bar(replace(pos.levels, targets=()), last, policy=self._policy, mark_bar=mark)
             self._apply(pos, resolution.events, last, index, charge=False)
             if self.position is None:
                 pos, closed_in_call, self._open_exit_ts = None, True, int(ts_ms)
@@ -333,7 +341,7 @@ class EpisodeSimulator:
             if closed_in_call or (pos is not None and pos.legs_filled > 0):
                 rejected.append((fill.fill_id, REJECT_AFTER_EXIT))
                 continue
-            if pos is not None and int(pos.side) * (fill.price - pos.levels.stop) <= 0:
+            if pos is not None and int(pos.side) * (fill.price - self._stop_on_last(pos, i)) <= 0:
                 guard = replace(pos.levels, targets=())
                 resolution = resolve_bar(guard, last, policy=self._policy, mark_bar=mark,
                                          first_open_is_observed=not booked_now)
@@ -446,6 +454,12 @@ class EpisodeSimulator:
         return Bar(last.ts_ms, last.open * scale, last.high * scale, last.low * scale, last.close * scale,
                    last.timeframe_ms)
 
+    def _stop_on_last(self, pos: _Position, i: int) -> float:
+        """The Last price at which this minute's stop triggers: buffered when the minute has no Mark."""
+        if self._has_mark[i] or not self._rules_1_6:
+            return pos.levels.stop
+        return pos.levels.stop * (1.0 + int(pos.side) * self._buffer)
+
     def _flag_proxy(self, pos: _Position, i: int) -> None:
         if not self._has_mark[i]:
             pos.meta["mark_proxy"] = True
@@ -456,7 +470,11 @@ class EpisodeSimulator:
     def _apply(self, pos: _Position, events, bar: Bar, index: int, *, charge: bool) -> None:
         for event in events:
             if charge and event.terminal:
-                self._engine._charge_funding(self._rt, pos, bar.ts_ms, bar.end_ts_ms)
+                boundary = "bar_end"
+                if self._rules_1_6:
+                    boundary = "bar_start" if event.gapped else self._engine.sim.funding_exit_boundary
+                self._engine._charge_funding(self._rt, pos, bar.ts_ms,
+                                             holding_window_end(bar.ts_ms, bar.timeframe_ms, boundary))
             if not event.terminal:
                 self._engine._partial_exit(self._rt, pos, event, bar, event_ts_ms=event.ts_ms)
                 continue

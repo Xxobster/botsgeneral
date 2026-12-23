@@ -354,7 +354,9 @@ class _Engine:
             tick_size=0.0,  # set per symbol
             stop_trigger=sim.stop_trigger,
             liquidation_trigger=margin.liquidation_trigger,
+            legacy_open_leg_count=sim.engine_rules == "1.5",
         )
+        self._rules_1_6 = sim.engine_rules != "1.5"
 
         self.cash = float(sim.starting_equity)
         self.trades: list[Trade] = []
@@ -371,6 +373,8 @@ class _Engine:
         # Scheduling records skips, so the ledgers above have to exist first.
         self.runtimes: dict[str, _SymbolRuntime] = {}
         for stream in streams:
+            if stream.symbol in self.runtimes and self._rules_1_6:
+                raise DataValidationError(f"{stream.symbol}: two streams for one symbol; the first would be lost")
             validate_bars(stream.bars, what=f"{stream.symbol} bars")
             if stream.touch_bars is not None:
                 validate_bars(stream.touch_bars, what=f"{stream.symbol} touch bars")
@@ -422,6 +426,8 @@ class _Engine:
                     f"supplied on the {stream.symbol!r} stream"
                 )
             signal = replace(signal, symbol=stream.symbol)
+            if self._rules_1_6:
+                self._reject_ambiguous_signal(signal)
             idx = int(np.searchsorted(ts, signal.ts_ms, side="left"))
             if idx >= n or int(ts[idx]) != int(signal.ts_ms):
                 self.skips.append(
@@ -458,6 +464,17 @@ class _Engine:
             out.setdefault(exec_idx, []).append((signal, idx))  # type: ignore[arg-type]
         return out
 
+    def _reject_ambiguous_signal(self, signal: Signal) -> None:
+        """Requests whose literal execution would be a trade nobody can make."""
+        labels = [leg.label for leg in signal.tp_legs]
+        if len(set(labels)) != len(labels):
+            raise ValueError(f"signal at {signal.ts_ms}: take-profit legs share a label {labels}; the first fill "
+                             "would close the whole position")
+        order = EntryOrder.coerce(signal.entry_order if signal.entry_order is not None else self.sim.entry_order)
+        hold = signal.max_hold_bars if signal.max_hold_bars is not None else self.sim.max_hold_bars
+        if order == EntryOrder.LIMIT and hold is not None and int(hold) < 1:
+            raise ValueError(f"signal at {signal.ts_ms}: max_hold_bars={hold} exits a limit entry before its fill")
+
     # -- main loop -------------------------------------------------------------------
 
     def run(self) -> SimResult:
@@ -465,12 +482,21 @@ class _Engine:
         priority = self._priority_order()
 
         for ts in timeline:
+            entered = []
             for symbol in priority:
                 rt = self.runtimes[symbol]
                 i = self._bar_index(rt, ts)
                 if i is None:
                     continue
-                self._process_bar(rt, i)
+                opened = self._enter_bar(rt, i)
+                if self._rules_1_6:
+                    entered.append((rt, i, opened))
+                else:
+                    self._exit_bar(rt, i, opened)
+            # Every symbol enters before any symbol exits: an entry must not be sized on, or margined by,
+            # what another symbol only earns later inside the same bar.
+            for rt, i, opened in entered:
+                self._exit_bar(rt, i, opened)
             self._record_equity(int(ts))
 
         if self.sim.close_at_end_of_data:
@@ -500,11 +526,8 @@ class _Engine:
             return idx
         return None
 
-    def _process_bar(self, rt: _SymbolRuntime, i: int) -> None:
-        bars = rt.stream.bars
-        bar = bars.bar(i)
-        spec = rt.stream.instrument
-        policy = replace(self.policy, tick_size=spec.tick_size)
+    def _enter_bar(self, rt: _SymbolRuntime, i: int) -> list[_Position]:
+        bar = rt.stream.bars.bar(i)
 
         # 1. funding for positions already open at this bar's start
         for pos in rt.positions:
@@ -522,6 +545,12 @@ class _Engine:
         if not rt.use_mark_triggers:
             for pos in opened:
                 self._charge_funding(rt, pos, pos.funding_from_ms, bar.end_ts_ms)
+        return opened
+
+    def _exit_bar(self, rt: _SymbolRuntime, i: int, opened: list[_Position]) -> None:
+        bar = rt.stream.bars.bar(i)
+        spec = rt.stream.instrument
+        policy = replace(self.policy, tick_size=spec.tick_size)
 
         # 3. THE exit resolution. One call site, after the entries exist, applied
         #    identically to a position opened on this bar and one opened last month.
@@ -530,7 +559,7 @@ class _Engine:
 
         # 4. trailing and break-even from this bar's extremes, for the NEXT bar
         for pos in rt.positions:
-            self._update_levels(pos, bar, spec)
+            self._update_levels(pos, self._held_part(rt, pos, bar, i), spec)
 
     # -- entries ---------------------------------------------------------------------
 
@@ -659,6 +688,15 @@ class _Engine:
             # see only the path after that timestamp (``funding_from_ms`` → touch slice).
             tb = rt.stream.touch_bars
             if tb is not None:
+                if self._rules_1_6 and not self._touch_slice(rt, bar, since_ms=bar.ts_ms):
+                    # A missing minute can hide the fill, or a stop between the fill and the target. Neither the
+                    # minutes that remain nor the whole decision bar can then say what happened.
+                    self._skip(
+                        signal,
+                        SkipReason.TOUCH_INCOMPLETE,
+                        "lower-timeframe data does not cover the entry bar",
+                    )
+                    return None
                 fill_ts = first_limit_touch_ts_ms(
                     side=signal.side,
                     limit_price=limit_px,
@@ -698,11 +736,21 @@ class _Engine:
             )
             return None
 
+        if self._rules_1_6 and any(int(signal.side) * (leg.price - fill_price) < 0 for leg in legs or ()):
+            self._skip(
+                signal,
+                SkipReason.INVALID_TARGET_GEOMETRY,
+                f"a take-profit is already behind the fill {fill_price}",
+            )
+            return None
+
         equity = self._equity()
         size_mult = 1.0
         if signal.meta:
             try:
-                size_mult = float(signal.meta.get("size_mult", 1.0) or 1.0)
+                size_mult = float(signal.meta.get("size_mult", 1.0))
+                if not self._rules_1_6:
+                    size_mult = size_mult or 1.0
             except (TypeError, ValueError):
                 size_mult = 1.0
         # Prefer explicit margin leverage when set; else derive from stop (same as margin build).
@@ -1022,14 +1070,15 @@ class _Engine:
         just_opened: bool,
     ) -> None:
         hold = i - pos.entry_bar_index
-        self._track_excursion(pos, bar)
+        self._track_excursion(pos, self._held_part(rt, pos, bar, i))
 
         # A maximum-hold market order fires at the bar boundary, before any intrabar
         # move, so it takes precedence on the bar where the hold expires.
         if pos.max_hold_bars is not None and hold >= int(pos.max_hold_bars):
             price = self._market_exit_price(pos, bar.open, rt.stream.instrument)
             self._close(rt, pos, price, REASON_MAX_HOLD, bar, i, FeeRole.TIMEOUT,
-                        event_ts_ms=bar.ts_ms if rt.use_mark_triggers else None)
+                        event_ts_ms=bar.ts_ms if rt.use_mark_triggers else None,
+                        exit_ref_price=bar.open if self._rules_1_6 else None)
             return
 
         path_bar = self._post_entry_path(pos, bar, just_opened)
@@ -1058,7 +1107,8 @@ class _Engine:
                 if self._levels_would_change(pos, bar, rt.stream.instrument):
                     pos.ambiguous = True
             role = _ROLE_FOR_REASON[event.reason]
-            self._close(rt, pos, event.price, event.reason, bar, i, role, label=event.label)
+            self._close(rt, pos, event.price, event.reason, bar, i, role, label=event.label,
+                        exit_ref_price=self._event_ref_price(event))
             return
 
     def _resolve_reserved_position_point(
@@ -1123,7 +1173,7 @@ class _Engine:
                 pos.ambiguous = True
             role = _ROLE_FOR_REASON[event.reason]
             self._close(rt, pos, event.price, event.reason, bar, i, role,
-                        label=event.label, event_ts_ms=event.ts_ms)
+                        label=event.label, event_ts_ms=event.ts_ms, exit_ref_price=self._event_ref_price(event))
             return
         self._charge_funding(rt, pos, funding_cursor, bar.end_ts_ms)
 
@@ -1160,11 +1210,12 @@ class _Engine:
         cl = float(first.close)
         if int(pos.side) > 0:
             hi = min(first.high, max(px, cl))
-            op = min(first.open, hi)
+            # The path after the fill starts at the fill, never beyond the target.
+            op = min(first.open, px if self._rules_1_6 else hi)
             clipped = Bar(first.ts_ms, op, hi, min(first.low, px), first.close, first.timeframe_ms)
         else:
             lo = max(first.low, min(px, cl))
-            op = max(first.open, lo)
+            op = max(first.open, px if self._rules_1_6 else lo)
             clipped = Bar(first.ts_ms, op, max(first.high, px), lo, first.close, first.timeframe_ms)
         return [clipped, *touch[1:]]
 
@@ -1214,6 +1265,20 @@ class _Engine:
             rt.touch_gaps += 1
             return []
         return subs
+
+    def _held_part(self, rt: _SymbolRuntime, pos: _Position, bar: Bar, i: int) -> Bar:
+        """The part of ``bar`` that came after a resting-limit fill; the whole bar otherwise."""
+        if not (self._rules_1_6 and pos.limit_fill and i == pos.entry_bar_index and not pos.meta.get("working_order_id")):
+            return bar
+        touch = self._touch_slice(rt, bar, since_ms=pos.funding_from_ms)
+        if not touch:
+            # Without minutes only the close is certainly after the fill.
+            return bar.as_point(bar.close)
+        touch = self._clip_fill_subbar(pos, touch)
+        return replace(bar, open=pos.entry_price, high=max(b.high for b in touch), low=min(b.low for b in touch))
+
+    def _event_ref_price(self, event) -> float | None:
+        return event.ref_price if self._rules_1_6 else None
 
     def _track_excursion(self, pos: _Position, bar: Bar) -> None:
         sign = int(pos.side)
@@ -1441,8 +1506,9 @@ class _Engine:
             bar = rt.stream.bars.bar(i)
             for pos in list(rt.positions):
                 price = self._market_exit_price(pos, bar.close, rt.stream.instrument)
+                ref = bar.close if self._rules_1_6 else None
                 pos.resolved_by_touch = False
-                self._close(rt, pos, price, REASON_END_OF_DATA, bar, i, FeeRole.END_OF_DATA,
+                self._close(rt, pos, price, REASON_END_OF_DATA, bar, i, FeeRole.END_OF_DATA, exit_ref_price=ref,
                             event_ts_ms=bar.end_ts_ms if rt.use_mark_triggers else None)
 
     # -- funding ---------------------------------------------------------------------

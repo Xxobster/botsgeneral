@@ -111,3 +111,45 @@ def test_audit_pass_causal(tmp_path):
         run_forward_corr=False,
     )
     assert report.ok, report.summary()
+
+
+# -- leaks of a few bars in sparse columns (audit 2026-12-23): the evenly spaced cuts alone let these through -----
+
+
+def _sparse_leaks(ohlcv: pd.DataFrame, *, interval: str = "1h") -> pd.DataFrame:
+    c, low = ohlcv["close"], ohlcv["low"]
+    out = build_causal(ohlcv, interval=interval)
+    jump = np.log(c).diff()
+    fires = jump.abs() > 2.2 * jump.rolling(100).std()
+    out["event_kept_if_next_bar_agrees"] = np.where(fires & (np.sign(c.shift(-1) - c) == np.sign(jump)), 1.0, 0.0)
+    pivot = (low < low.shift(1)) & (low < low.shift(2)) & (low < low.shift(-1)) & (low < low.shift(-2))
+    out["pivot_one_bar_early"] = pivot.shift(1, fill_value=False).astype(float)
+    out["withheld_before_a_fall"] = np.log(c).diff(24).where(~(c.shift(-3) / c - 1 < -0.02))
+    out["text_direction"] = np.where(c.shift(-1) > c, "up", "down")
+    return out
+
+
+def _sparse_causal(ohlcv: pd.DataFrame, *, interval: str = "1h") -> pd.DataFrame:
+    out = build_causal(ohlcv, interval=interval)
+    jump = np.log(ohlcv["close"]).diff()
+    out["event"] = (jump.abs() > 2.2 * jump.rolling(100).std()).astype(float)
+    out["sometimes_missing"] = jump.where(jump > 0)
+    out["text"] = np.where(jump > 0, "up", "down")
+    return out
+
+
+@pytest.mark.parametrize("seed", range(5))
+def test_short_leaks_in_sparse_columns_are_caught(seed):
+    ohlcv = _synth_ohlcv(n=1500, seed=seed)
+    leaks = set(_sparse_leaks(ohlcv).columns) - set(build_causal(ohlcv).columns)
+    assert {f.column for f in check_prefix_invariance(ohlcv, _sparse_leaks, compare_rows=100)} == leaks
+    assert check_prefix_invariance(ohlcv, _sparse_causal, compare_rows=100) == []
+
+
+def test_the_previous_check_missed_them():
+    missed = 0
+    for seed in range(5):
+        ohlcv = _synth_ohlcv(n=1500, seed=seed)
+        found = {f.column for f in check_prefix_invariance(ohlcv, _sparse_leaks, compare_rows=100, tail_cuts=0)}
+        missed += "event_kept_if_next_bar_agrees" not in found
+    assert missed >= 3

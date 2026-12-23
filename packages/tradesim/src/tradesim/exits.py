@@ -81,6 +81,8 @@ class ExitEvent:
     label: str = ""
     gapped: bool = False
     terminal: bool = True
+    # Price before slippage of a protective market exit; None for a resting order. Reporting only.
+    ref_price: float | None = None
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,9 @@ class ExitPolicy:
     #   "level"          the stop, or the observed Last open already beyond it, clipped into the Last range
     #   "level_or_close" the worse of the "level" fill and the Last close of the trigger minute
     mark_stop_fill: str = "extreme"
+    # 1.5 rules: a leg filled at the open still counts as standing when another leg fills later in the same bar,
+    # which leaves an empty position open. Kept only to reproduce 1.5.1.
+    legacy_open_leg_count: bool = False
 
 
 @dataclass
@@ -177,7 +182,7 @@ def resolve_bar(
             raw = price  # a genuine stop-limit rests at its level
         fill = _fill_price(raw, sign, policy.market_exit_slippage, policy.tick_size)
         res.events.append(
-            ExitEvent(reason, fill, bar.ts_ms, 1.0, gapped=True, terminal=True)
+            ExitEvent(reason, fill, bar.ts_ms, 1.0, gapped=True, terminal=True, ref_price=raw)
         )
         res.terminal = True
         return res
@@ -221,7 +226,7 @@ def resolve_bar(
         if reason == REASON_LIQUIDATION:
             slip = policy.market_exit_slippage
         fill = _fill_price(price, sign, slip, policy.tick_size)
-        res.events.append(ExitEvent(reason, fill, bar.ts_ms, 1.0, terminal=True))
+        res.events.append(ExitEvent(reason, fill, bar.ts_ms, 1.0, terminal=True, ref_price=price))
         res.terminal = True
         return res
 
@@ -231,7 +236,8 @@ def resolve_bar(
             for t in remaining
             if _favourable_reached_at(bar.high if sign > 0 else bar.low, t.price, sign)
         ]
-        _fill_targets(res, hit, levels, bar, policy, gapped=False)
+        standing = levels if policy.legacy_open_leg_count else replace(levels, targets=tuple(remaining))
+        _fill_targets(res, hit, standing, bar, policy, gapped=False)
 
     return res
 
@@ -306,7 +312,7 @@ def _resolve_mark_last(
         if at_level and policy.mark_stop_fill == "level_or_close":
             close = _fill_price(last.close, sign, 0.0, policy.tick_size)
             fill = min(fill, close) if sign > 0 else max(fill, close)
-        res.events.append(ExitEvent(reason, fill, last.ts_ms, 1.0, gapped=at_boundary))
+        res.events.append(ExitEvent(reason, fill, last.ts_ms, 1.0, gapped=at_boundary, ref_price=price))
         res.terminal = True
         return res
 
@@ -440,9 +446,9 @@ def update_protective_levels(
 
     Standard section 10: never activate break-even before the fill that triggers it, and
     never let a trailing stop use a future high or low from the candle it is resolving.
-    So this runs only after a bar has been resolved without closing the position, and its
-    output is what the following bar sees. Lower-timeframe replay gets the tighter answer
-    for free, because each sub-bar is resolved and then updates the next.
+    So this runs only after a DECISION bar has been resolved without closing the position, and
+    its output is what the following decision bar sees. Lower-timeframe replay does not
+    tighten it: a break-even armed inside an hour protects from the next hour, as live does.
     """
     sign = levels.sign
     stop = levels.stop
