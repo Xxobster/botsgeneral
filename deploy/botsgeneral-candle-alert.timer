@@ -1,0 +1,11 @@
+[Unit]
+Description=Every 5 min: candle refusal alerts
+
+[Timer]
+OnBootSec=4min
+OnCalendar=*:2/5
+AccuracySec=20s
+Unit=botsgeneral-candle-alert.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,12 @@
+[Unit]
+Description=Phone alert when a bot refuses to decide because of candles
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/botsgeneral
+EnvironmentFile=/etc/botsgeneral/alert.env
+Environment=SHARED_CANDLES_DB=/var/lib/botsgeneral/shared_candles.db
+ExecStart=/opt/botsgeneral/venv/bin/python -u scripts/candle_alert.py
+TimeoutStartSec=240
