@@ -154,6 +154,13 @@ class CandleDB:
         ).fetchone()
         return int(row[0]) if row and row[0] is not None else None
 
+    def delete_meta(self, key: str) -> None:
+        self._conn.execute("DELETE FROM meta WHERE key=?", (key,))
+        self._conn.commit()
+
+    def meta_keys(self, pattern: str) -> list[str]:
+        return [r[0] for r in self._conn.execute("SELECT key FROM meta WHERE key LIKE ?", (pattern,))]
+
     def candle_count(self, pair: CandlePair) -> int:
         row = self._conn.execute(
             "SELECT COUNT(*) FROM candles WHERE exchange=? AND symbol=? AND timeframe=?",

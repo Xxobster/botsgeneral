@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 import os
 import signal
@@ -13,6 +14,7 @@ from botsgeneral.fetch import binance_rest, bybit_rest
 from botsgeneral.fetch.binance_ws import BinanceMultiKlineWS
 from botsgeneral.fetch.bybit_ws import BybitMultiKlineWS
 from botsgeneral.models import CandlePair, CandleRow, TF_MS
+from live_candles.reader import window_state
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +48,8 @@ class Collector:
         # Full-history downloads are finite backfill work. They must never block
         # this continuous collector from writing fresh decision tips.
         self._history_deferred: set[tuple[str, str, str]] = set()
+        # (pair) -> (gap signature, not before): a hole the exchange cannot fill is not re-downloaded every tick
+        self._repair_retry: dict[tuple[str, str, str], tuple[tuple[int, int], float]] = {}
         self._stop = False
         self._ws = BybitMultiKlineWS(on_candle=self._on_ws_candle)
         self._binance_ws = BinanceMultiKlineWS(on_candle=self._on_ws_candle)
@@ -172,51 +176,12 @@ class Collector:
 
         need_map = required_bars_by_pair(items, self.registry)
         for p in pairs:
-            count = self.db.candle_count(p)
-            need = int(need_map.get(p.key(), 500))
-            # Always refresh the small, closed tail first so tips stay fresh.
             try:
-                self._refresh_recent(p)
-            except Exception as exc:
-                log.exception("tip refresh failed for %s", p)
-                try:
-                    from live_candles.freshness import write_data_unsafe
-
-                    write_data_unsafe(
-                        exchange=p.exchange,
-                        symbol=p.symbol,
-                        timeframe=p.timeframe,
-                        reason="COLLECTOR_ERROR",
-                        detail={"error": f"{type(exc).__name__}: {exc}"[:400]},
-                        db_path=self.db_path,
-                    )
-                except Exception:
-                    log.exception("DATA_UNSAFE write failed for %s", p)
-                continue
-            if count >= need:
-                if p.key() not in self._bootstrapped:
-                    log.info(
-                        "History meets bot need for %s (have=%s need=%s); tip only",
-                        p,
-                        count,
-                        need,
-                    )
-                self._bootstrapped.add(p.key())
-                continue
-            try:
-                added = self._ensure_needed_history(p, need)
-                have = self.db.candle_count(p)
-                log.info(
-                    "History filled to bot need for %s have=%s need=%s upserted=%s",
-                    p,
-                    have,
-                    need,
-                    added,
-                )
-                if have >= need:
-                    self._bootstrapped.add(p.key())
+                self._complete_window(p, need)
             except Exception:
                 log.exception("needed-history fill failed for %s", p)
+
+        self._drop_hole_flags(keep=keys)
 
         # Defense: never leave mid-bar tips in shared DB (breaks research parity)
         pruned_all = self.db.delete_incomplete_tips(pairs)
@@ -227,6 +192,41 @@ class Collector:
             self.db.set_meta("history_schema", self.history_schema)
             self._need_schema_bump = False
             log.info("history_schema set to %s", self.history_schema)
+
+    def _complete_window(self, pair: CandlePair, need: int) -> None:
+        """The last ``need`` closed bars must all be there, not merely ``need`` rows somewhere.
+
+        A pair nobody used stops being collected. When a bot asks for it again, the 5-bar tip
+        refresh above leaves months missing behind the new bars: download the whole lookback.
+        """
+        def state() -> dict[str, int]:
+            return window_state(pair.exchange, pair.symbol, pair.timeframe, need, db_path=self.db_path)
+
+        now, s = time.time(), state()
+        key = pair.key()
+        if s["holes"] or s["short"] or s["behind"]:
+            signature = (s["holes"], s["short"])
+            last = self._repair_retry.get(key)
+            if last is None or last[0] != signature or now >= last[1]:
+                added = self._ensure_needed_history(pair, need)
+                s = state()
+                log.warning("History completed for %s need=%s upserted=%s holes=%s short=%s behind=%s",
+                            pair, need, added, s["holes"], s["short"], s["behind"])
+                self._repair_retry[key] = ((s["holes"], s["short"]), now + 3600)
+        if not (s["holes"] or s["short"]):
+            self._bootstrapped.add(key)
+        flag = f"data_unsafe:{pair.exchange}:{pair.symbol}:{pair.timeframe}:hole"
+        if s["holes"] or s["behind"] > 1:
+            log.error("CANDLE_HOLE %s need=%s holes=%s behind=%s", pair, need, s["holes"], s["behind"])
+            self.db.set_meta(flag, json.dumps({"ok": False, "reason": "CANDLE_HOLE", "symbol": pair.symbol,
+                                               "timeframe": pair.timeframe, **s, "updated_ms": int(now * 1000)}))
+        else:
+            self.db.delete_meta(flag)
+
+    def _drop_hole_flags(self, *, keep: set[tuple[str, str, str]]) -> None:
+        for flag in self.db.meta_keys("data_unsafe:%:hole"):
+            if tuple(flag.split(":")[1:4]) not in keep:
+                self.db.delete_meta(flag)
 
     def _refresh_recent(self, pair: CandlePair) -> None:
         if pair.exchange == "bybit":
