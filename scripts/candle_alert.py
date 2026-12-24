@@ -32,6 +32,16 @@ REFUSED = re.compile(
 )
 GOOD = re.compile(r"^\S+ DECIDE \{")
 HEALED = re.compile(r"^\S+ CANDLE_GAP_HEALED ")
+ORDER_END = re.compile(r"^\S+ ORDER_RESULT ")
+
+
+def resting_bars(decide_line: str) -> int:
+    """Bars a new limit order may rest: the bot waits on it and writes no decision meanwhile."""
+    try:
+        d = json.loads(decide_line.split(" DECIDE ", 1)[1])
+        return int(d.get("work_bars") or 0) if d.get("action") == "ENTER_LIMIT" else 0
+    except (ValueError, TypeError, AttributeError):
+        return 0
 
 
 def stamp(line: str) -> float | None:
@@ -42,8 +52,9 @@ def stamp(line: str) -> float | None:
 
 
 def read_bot(lines: list[str]) -> dict:
-    """Last good decision, first refusal since it, last self-repair."""
+    """Last good decision, first refusal since it, last self-repair, bars of a limit order still awaited."""
     good = refused = healed = None
+    waiting = 0
     for i, line in enumerate(lines):
         t = stamp(line)
         if t is None:
@@ -51,12 +62,14 @@ def read_bot(lines: list[str]) -> dict:
         if GOOD.match(line):
             nxt = lines[i + 1] if i + 1 < len(lines) else ""
             if not ("DATA_UNSAFE block_entry" in nxt and stamp(nxt) == t):
-                good, refused = t, None
+                good, refused, waiting = t, None, resting_bars(line)
+        elif ORDER_END.match(line):
+            good, waiting = t, 0
         elif REFUSED.match(line):
             refused = refused or t
         elif HEALED.match(line):
             healed = t
-    return {"good": good, "refused": refused, "healed": healed}
+    return {"good": good, "refused": refused, "healed": healed, "waiting": waiting}
 
 
 def problems(bots: dict[str, dict], holes: list[dict], now: float) -> dict[str, tuple[float, str]]:
@@ -68,7 +81,7 @@ def problems(bots: dict[str, dict], holes: list[dict], now: float) -> dict[str, 
         last = max(x for x in (b["good"], b["started"], 0) if x is not None)
         if b["refused"]:
             out[f"refused:{unit}"] = (b["refused"], f"{name} refuse de décider (bougies)")
-        elif now - last > 2 * bar + 600:
+        elif now - last > (2 + b.get("waiting", 0)) * bar + 600:
             out[f"silent:{unit}"] = (last, f"{name} n'a rien décidé depuis deux bougies")
     for h in holes:
         out[f"hole:{h['symbol']}:{h['timeframe']}"] = (
