@@ -10,7 +10,9 @@ case "$HOST" in ln1) IP=94.156.189.76 ;; ln2) IP=212.73.150.178 ;; *) echo "unkn
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; BASE="${BASE_REF:-9889292}"; R=/opt/botsgeneral   # BASE = main before OPEN-083: what the servers hold
 SSH="ssh -o BatchMode=yes -o ConnectTimeout=20 $HOST"
 UNIT="botsgeneral-collector@$IP"
-CHANGED="botsgeneral/collect.py botsgeneral/db.py packages/live_candles/src/live_candles/reader.py botsgeneral/hmi/static/app.js"
+CHANGED="botsgeneral/collect.py botsgeneral/db.py packages/live_candles/src/live_candles/reader.py"
+# the dashboard file only where the dashboard is served (ln1 hub); ln2 holds an older unused copy, left alone
+[ "$HOST" = ln1 ] && CHANGED="$CHANGED botsgeneral/hmi/static/app.js"
 sum_lf() { tr -d '\r' | md5sum | awk '{print $1}'; }
 
 preflight() {   # the server must hold the old or the new version of each file, line ends aside
