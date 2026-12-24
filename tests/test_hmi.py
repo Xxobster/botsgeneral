@@ -464,4 +464,21 @@ def test_pair_winners_inf_pf_on_few_trades_does_not_outrank_real_rows():
         {"symbol": "XRPUSDT", "n_trades": 0, "realized_pnl": 0.0, "profit_factor": None},
     ]))
     # inf with >= 5 trades still leads; inf with 1 trade is ranked after every finite PF.
-    assert [r["pair"] for r in rows] == ["ETHUSDT", "BTCUSDT", "SOLUSDT"]
+    # A pair without a closed trade is listed last (since 2026-12-24; it used to be hidden).
+    assert [r["pair"] for r in rows] == ["ETHUSDT", "BTCUSDT", "SOLUSDT", "XRPUSDT"]
+
+
+def test_new_bot_without_closed_trade_is_listed_last():
+    """2026-12-24: five bots had just started and were missing from "Best winners by pair" because they had no closed trade."""
+    account = {
+        "account": "Xxobster6",
+        "bot_ids": ["old", "new"],
+        "bots": ["old bot", "new bot"],
+        "bot_symbols": {"old": ["SOLUSDT"], "new": ["XLMUSDT"]},
+        "days_active": 40.0,
+        "per_coin": [{"symbol": "SOLUSDT", "n_trades": 3, "profit_factor": 0.4, "realized_pnl": -1.0}],
+    }
+    rows = pair_winners_from_snaps([{"alias": "ln1", "vps": "94.156.189.76", "ok": True, "accounts": [account]}])
+    assert [(r["bot"], r["pair"], r["n_trades"]) for r in rows] == [("old bot", "SOLUSDT", 3), ("new bot", "XLMUSDT", 0)]
+    assert rows[1]["profit_factor"] is None and rows[1]["days_active"] is None and rows[1]["trades_per_day"] is None
+    json.dumps(rows)
