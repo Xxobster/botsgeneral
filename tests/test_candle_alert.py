@@ -49,3 +49,15 @@ def test_unsent_message_is_retried_and_holes_and_self_repairs_are_reported():
     healed = bot(["2026-12-24T11:30:00Z CANDLE_GAP_HEALED XUSDT 1h bars=3000", "2026-12-24T11:30:02Z DECIDE {}"])
     state, sent = run({}, healed)
     assert len(sent) == 1 and "rechargées" in sent[0] and run(state, healed)[1] == []
+
+
+def test_waiting_for_a_resting_limit_order_is_not_silence():
+    decide = '2026-12-24T08:00:05Z DECIDE {"action": "ENTER_LIMIT", "work_bars": 6}'
+    waiting = bot([decide, "2026-12-24T08:00:05Z QTY_CONFIDENCE_RISK {}"])
+    assert a.problems(waiting, [], NOW) == {}  # 4 h after the order, it may rest 6 bars
+    assert "silent:u" in a.problems(waiting, [], a.stamp("2026-12-24T16:30:00Z"))  # past its expiry: a real silence
+    done = bot([decide, "2026-12-24T11:30:00Z ORDER_RESULT {}"])
+    assert a.problems(done, [], NOW) == {}  # the wait just ended, the next decision is coming
+    assert "silent:u" in a.problems(done, [], a.stamp("2026-12-24T14:00:00Z"))
+    skipped = bot(['2026-12-24T08:00:05Z DECIDE {"action": "HOLD", "work_bars": 6}'])
+    assert "silent:u" in a.problems(skipped, [], NOW)
