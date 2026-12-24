@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-24 — Best winners by pair lists new bots
+
+- A running bot without a closed trade yet is listed last with 0 trades instead of being left out (Micah 2026-12-24 09:56Z; `hmi/hub.py`).
+
 ## 2026-12-23 — tradesim 1.6.0 and leakage 1.1.0: audit fixes
 
 - `SimConfig.engine_rules` ("1.6" by default; "1.5" or `TRADESIM_ENGINE_RULES=1.5` reproduces 1.5.1 trade for trade).

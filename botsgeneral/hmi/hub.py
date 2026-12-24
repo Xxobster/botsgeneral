@@ -119,7 +119,7 @@ def _symbols_for_bot(account: dict[str, Any], bot_id: str) -> set[str]:
 
 
 def pair_winners_from_snaps(snaps: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """One row per Virtual Private Server + bot + pair, ranked by profit factor."""
+    """One row per Virtual Private Server + bot + pair, ranked by profit factor. A bot without a closed trade yet is listed last with 0 trades."""
     rows: list[dict[str, Any]] = []
     for snap in visible_snaps(snaps):
         if not snap.get("_ok", snap.get("ok")):
@@ -134,15 +134,11 @@ def pair_winners_from_snaps(snaps: list[dict[str, Any]]) -> list[dict[str, Any]]
             assigned: set[str] = set()
             for bid in bot_ids:
                 for sym in sorted(_symbols_for_bot(a, bid)):
-                    c = by_sym.get(sym)
-                    if not c:
-                        continue
+                    c = by_sym.get(sym) or {}
                     n = int(c.get("n_trades") or 0)
-                    if n < 1:
-                        continue
                     assigned.add(sym)
                     days = c.get("days_active")
-                    if days in (None, ""):
+                    if days in (None, "") and n:
                         days = a.get("days_active")
                     rows.append(
                         {
