@@ -158,6 +158,7 @@ function renderHosts(hosts) {
     const bots = ((h.sitrep || {}).bots || []);
     const up = bots.filter((b) => b.running).length;
     const down = bots.length - up;
+    const holes = ((h.sitrep || {}).data_unsafe || []).filter((f) => String(f.key).endsWith(":hole"));
     const botsLine = bots.length
       ? bots.map((b) => `<span class="${b.running ? "up" : "dn"}">${NEGATIVE_BACKTEST_BOTS.has(b.bot) ? "*" : ""}${b.label || b.bot}</span>`).join(" · ")
       : (h.ok ? "no trading units on this host" : (h.error || "unreachable"));
@@ -172,6 +173,7 @@ function renderHosts(hosts) {
       <div class="kv"><span>Load 1/5/15</span><span>${fmtNum(load.load1, 2)} / ${fmtNum(load.load5, 2)} / ${fmtNum(load.load15, 2)}</span></div>
       <div class="kv"><span>Uptime</span><span>${fmtNum((h.uptime || {}).uptime_days, 1)} days</span></div>
       <div class="bots-mini">${up} up / ${down} down · ${botsLine}</div>
+      ${holes.length ? `<div class="bots-mini dn">⚠ Candles missing: ${holes.map((f) => `${f.value.symbol} ${f.value.timeframe}`).join(" · ")}</div>` : ""}
     </article>`;
   }).join("");
 }

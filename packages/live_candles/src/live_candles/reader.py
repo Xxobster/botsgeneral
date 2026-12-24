@@ -121,3 +121,29 @@ def is_fresh(
         return False
     age_after_close = now - (last + tf_ms)
     return age_after_close <= max_lag_bars * tf_ms
+
+
+def window_state(
+    exchange: str,
+    symbol: str,
+    timeframe: str,
+    need: int,
+    *,
+    db_path: str | Path | None = None,
+    now_ms: int | None = None,
+) -> dict[str, int]:
+    """Are the last ``need`` closed bars all there? ``holes`` inside, ``behind`` at the tip, ``short`` rows."""
+    tf = normalize_timeframe(timeframe)
+    step = int(TF_MS[tf])
+    with sqlite3.connect(str(shared_db_path(db_path)), timeout=30) as conn:
+        ts = [r[0] for r in conn.execute(
+            "SELECT ts_ms FROM candles WHERE exchange=? AND symbol=? AND timeframe=? ORDER BY ts_ms DESC LIMIT ?",
+            (str(exchange).lower(), normalize_symbol(symbol), tf, int(need)),
+        )]
+    now = int(now_ms if now_ms is not None else time.time() * 1000)
+    expected = now // step * step - step
+    return {
+        "holes": sum(1 for new, old in zip(ts, ts[1:]) if new - old != step),
+        "behind": max(0, (expected - ts[0]) // step) if ts else int(need),
+        "short": int(need) - len(ts),
+    }
