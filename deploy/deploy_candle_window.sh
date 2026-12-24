@@ -7,7 +7,7 @@
 set -euo pipefail
 MODE="${1:?check|apply|rollback}"; HOST="${2:?ln1|ln2}"
 case "$HOST" in ln1) IP=94.156.189.76 ;; ln2) IP=212.73.150.178 ;; *) echo "unknown host"; exit 2 ;; esac
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"; BASE="${BASE_REF:-origin/main}"; R=/opt/botsgeneral
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"; BASE="${BASE_REF:-9889292}"   # main before OPEN-083: what the servers hold; R=/opt/botsgeneral
 SSH="ssh -o BatchMode=yes -o ConnectTimeout=20 $HOST"
 UNIT="botsgeneral-collector@$IP"
 CHANGED="botsgeneral/collect.py botsgeneral/db.py packages/live_candles/src/live_candles/reader.py botsgeneral/hmi/static/app.js"
