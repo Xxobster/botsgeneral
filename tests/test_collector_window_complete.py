@@ -80,3 +80,17 @@ def test_flags_of_pairs_no_longer_served_are_removed(tmp_path):
     c.db.set_meta("data_unsafe:binance:OLDUSDT:1h", "{}")
     c._drop_hole_flags(keep={PAIR.key()})
     assert not flags(c) and c.db.get_meta("data_unsafe:binance:OLDUSDT:1h") == "{}"
+
+
+def test_discovery_tick_refreshes_the_tip_before_completing(tmp_path, monkeypatch):
+    c = collector(tmp_path)
+    c.registry, c.vps_id, c._active, c._need_schema_bump = {}, "x", set(), False
+    c._ws = c._binance_ws = type("W", (), {"set_pairs": lambda self, p: None})()
+    c._reload_registry = lambda: None
+    order = []
+    c._refresh_recent = lambda p: order.append("tip")
+    c._complete_window = lambda p, need: order.append(("window", need))
+    monkeypatch.setattr(collect, "discover_pairs", lambda r, v: ([(PAIR, "bot")], []))
+    monkeypatch.setattr(collect, "required_bars_by_pair", lambda i, r: {PAIR.key(): 300})
+    c._discovery_and_bootstrap()
+    assert order == ["tip", ("window", 300)]

@@ -176,6 +176,26 @@ class Collector:
 
         need_map = required_bars_by_pair(items, self.registry)
         for p in pairs:
+            need = int(need_map.get(p.key(), 500))
+            # Always refresh the small, closed tail first so tips stay fresh.
+            try:
+                self._refresh_recent(p)
+            except Exception as exc:
+                log.exception("tip refresh failed for %s", p)
+                try:
+                    from live_candles.freshness import write_data_unsafe
+
+                    write_data_unsafe(
+                        exchange=p.exchange,
+                        symbol=p.symbol,
+                        timeframe=p.timeframe,
+                        reason="COLLECTOR_ERROR",
+                        detail={"error": f"{type(exc).__name__}: {exc}"[:400]},
+                        db_path=self.db_path,
+                    )
+                except Exception:
+                    log.exception("DATA_UNSAFE write failed for %s", p)
+                continue
             try:
                 self._complete_window(p, need)
             except Exception:
