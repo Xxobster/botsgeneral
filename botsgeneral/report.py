@@ -8,7 +8,7 @@ from typing import Any
 
 import yaml
 
-from botsgeneral.discover import bot_runtime_status, detect_vps_id, load_registry
+from botsgeneral.discover import bot_runtime_status, detect_vps_id, load_registry, own_process_matchers
 from botsgeneral.discover.process import (
     list_screens,
     list_systemd_unit_lines,
@@ -291,11 +291,7 @@ def _running_symbols_for_bots(registry: dict, bot_names: list[str]) -> set[str]:
     for bot in bot_names:
         cfg = (registry.get("bots") or {}).get(bot) or {}
         screen_matchers = [str(x).lower() for x in (cfg.get("screen_match") or []) if x]
-        process_matchers = [
-            str(x).lower()
-            for x in (cfg.get("process_match") or [])
-            if x and str(x).lower() not in generic
-        ]
+        process_matchers = [x for x in own_process_matchers(cfg) if x not in generic]
         path = str(cfg.get("path") or "").lower()
         prefix = str(cfg.get("systemd_prefix") or "").lower()
         systemd_match = [str(x).lower() for x in (cfg.get("systemd_match") or []) if x]

@@ -44,6 +44,17 @@ def accounts_mentioned_in_text(text: str) -> set[str]:
     return out
 
 
+# Runner module names that many bots start: they say which code runs, not which bot.
+_SHARED_RUNNERS = frozenset({"ema_stack_runner", "llm2.live.pivot_runner", "llm2.live.ema_stack_runner"})
+
+
+def own_process_matchers(bcfg: dict) -> list[str]:
+    """Lower-case ``process_match`` tokens, without shared runner names when the bot has its own pack."""
+    matchers = [str(x).lower() for x in (bcfg.get("process_match") or []) if x]
+    own_pack = any(m.startswith("--pack ") for m in matchers) or str(bcfg.get("path") or "").startswith("/opt/llm2-")
+    return [m for m in matchers if m not in _SHARED_RUNNERS] if own_pack else matchers
+
+
 def bot_runtime_blob(
     bcfg: dict,
     *,
@@ -53,7 +64,7 @@ def bot_runtime_blob(
 ) -> str:
     """Concatenate screen/process/systemd text that belongs to this bot."""
     screen_matchers = [str(x).lower() for x in (bcfg.get("screen_match") or []) if x]
-    process_matchers = [str(x).lower() for x in (bcfg.get("process_match") or []) if x]
+    process_matchers = own_process_matchers(bcfg)
     path = str(bcfg.get("path") or "")
     prefix = str(bcfg.get("systemd_prefix") or "").lower()
     systemd_match = [str(x).lower() for x in (bcfg.get("systemd_match") or []) if x]
@@ -334,13 +345,9 @@ def _is_running(bcfg: dict, screens: list[str], systemd: list[str], proc_blob: s
     if path_appears_in_blob(path, proc_blob):
         return True
 
-    distinctive = [
-        str(m)
-        for m in (bcfg.get("process_match") or [])
-        if m and str(m).lower() not in generic_proc
-    ]
+    distinctive = [m for m in own_process_matchers(bcfg) if m not in generic_proc]
     for m in distinctive:
-        if m.lower() in proc_blob.lower():
+        if m in proc_blob.lower():
             return True
     return False
 
